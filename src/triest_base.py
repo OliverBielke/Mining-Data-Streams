@@ -1,4 +1,5 @@
 import random
+from tqdm import tqdm
 
 class Element:
 
@@ -36,9 +37,29 @@ class TriestBase:
 
 		self.rng = random.Random(42)
 
-		self.rng = random.Random(42)
+	def main(self, stream: list[tuple[int]]) -> int:
+		"""Initiates the streaming triest algorithm. \\
+		**Resets all counters**"""
+		self.S = set()
+		self.t = 0
+		self.tau = 0
+		self.tau_vert = {}
 
+		pbar = tqdm(range(len(stream)))
+		for i in pbar: # We are assuming addition operations ONLY
+			edge = stream[i]
+			if edge in self.S:
+				continue
 
+			self.t += 1
+			if self._sample_edge():
+				element = Element(1, *edge)
+				self._add_remove_edge(element)
+				self._update_counters(element)
+			pbar.set_description(f"Tau = {self.tau}")
+	
+		return self.tau
+			 
 
 	def _update_counters(self, element:Element) -> None:
 		"""Update the counters of the class. Returns None. 
@@ -95,9 +116,11 @@ class TriestBase:
 			return True
 		elif self.rng.random() < self.M/self.t:
 			# Remove existing edge
-			rnd_edge = self.rng.sample(self.S)
+			rnd_edge = self.rng.sample(sorted(self.S), k=1)[0]
+			#if len(rnd_edge) != 2:
+			#	raise ValueError(f"One edge {rnd_edge} in stream has len {len(rnd_edge)}")
 			element = Element(-1, *rnd_edge)
-			self._change_graph(element) # Removing edge
+			self._add_remove_edge(element) # Removing edge
 			self._update_counters(element)
 			return True
 		
@@ -108,9 +131,9 @@ class TriestBase:
 			raise ValueError("Operator needs to be in 1 or -1") 
 		
 		if element.operator == 1:
-			self.S += element.edge
+			self.S.add(element.edge)
 		else: 
-			self.S -= element.edge
+			self.S.remove(element.edge)
 		
 			
 
@@ -182,9 +205,24 @@ def test_neighborhood():
 	assert triest_base._neighborhood(vertex=6) == {2}
 	assert triest_base._neighborhood(vertex=8) == set()
 
+def test_main():
+	triest = TriestBase(M=3)
+	stream = [(1, 2), (2, 3), (3, 1)]
+	assert triest.main(stream) == 1
 
+	triest = TriestBase(M=6)
+	stream = [(1, 2), (2, 3), (3, 1), (1, 4), (3, 4)]
+	assert triest.main(stream) == 2
+
+	triest = TriestBase(M=7)
+	stream = [(1, 2), (2, 3), (3, 1), (1, 4), (3, 4), (4, 2)]
+	assert triest.main(stream) == 4
+	
+	triest = TriestBase(M=3)
+	stream = [(1, 2), (2, 3), (3, 1), (1, 2), (2, 3), (3, 1)]
+	assert triest.main(stream) == 1
 
 if __name__ == "__main__":
 	test_neighborhood()
-
 	test_counters()
+	test_main()
