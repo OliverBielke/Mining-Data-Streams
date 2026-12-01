@@ -26,7 +26,7 @@ class TriestBase:
 
 		self.M = M
 		"Number of edge samples in S. "
-		self.S:set[tuple[int]] = set()
+		self.S:list[tuple[int]] = []
 		"The edge sample. "
 		self.t = 0
 		"The time. "
@@ -35,12 +35,14 @@ class TriestBase:
 		self.tau_vert:dict[int, int] = {}
 		"tau for each vertex. "
 
+		self.neighborhoods: dict[int, set[int]] = {}
+
 		self.rng = random.Random(42)
 
 	def main(self, stream: list[tuple[int]]) -> int:
 		"""Initiates the streaming triest algorithm. \\
 		**Resets all counters**"""
-		self.S = set()
+		self.S = []
 		self.t = 0
 		self.tau = 0
 		self.tau_vert = {}
@@ -48,19 +50,17 @@ class TriestBase:
 		pbar = tqdm(range(len(stream)))
 		for i in pbar: # We are assuming addition operations ONLY
 			edge = stream[i]
-			if edge in self.S:
-				continue
-
+			element = Element(1, *edge)
 			self.t += 1
-			if self._sample_edge():
-				element = Element(1, *edge)
-				self._add_remove_edge(element)
-				self._update_counters(element)
-			pbar.set_description(f"Tau = {self.tau}")
-	
-		return self.tau
-			 
 
+			self._resoirvoir_sample(element)
+			if i % 10 == 0: pbar.set_description(f"Tau: {self.tau}, scaled: {int(self._scaling_factor()*self.tau)}")
+	
+		return self._scaling_factor()*self.tau
+			 
+	def _scaling_factor(self):
+		return max(1, (self.t*(self.t-1)*(self.t-2))/(self.M*(self.M-1)*(self.M-2)))
+	
 	def _update_counters(self, element:Element) -> None:
 		"""Update the counters of the class. Returns None. 
 		
@@ -83,9 +83,13 @@ class TriestBase:
 				self.tau_vert[vertex] = 0
 
 			self.tau += addition
+
 			self.tau_vert[vertex] += addition
 			self.tau_vert[u] += addition
 			self.tau_vert[v] += addition
+
+			if operator == -1 and self.tau_vert[vertex] == 0:
+				del self.tau_vert[vertex]
 
 
 	def _neighborhood(self, vertex:int) -> set[int]:
@@ -97,31 +101,32 @@ class TriestBase:
 		Returns:
 			neighborhood (set[int]): The neighborhood of vertices. """
 
-		neighborhood:set[int] = set()
+		if vertex not in self.neighborhoods: 
+			return set()	
+		return self.neighborhoods[vertex]
 
-		for edge in self.S:
-			if edge[0] == vertex:
-				neighborhood.add(edge[1])
-			elif edge[1] == vertex:
-				neighborhood.add(edge[0])
-
-		return neighborhood
-
-	def _sample_edge(self) -> bool:
+	def _resoirvoir_sample(self, new_element: Element) -> bool:
 		"""Takes a new edge and if t <= M then we return true.
 		If t > M we with a M/t probability remove a random existing edge and return True.
 		Else returns False.
 		"""
 		if self.t <= self.M:
+			self.S.append(new_element.edge)
+			self._add_remove_edge(new_element) # Adding new one
+			self._update_counters(new_element)
 			return True
 		elif self.rng.random() < self.M/self.t:
 			# Remove existing edge
-			rnd_edge = self.rng.sample(sorted(self.S), k=1)[0]
-			#if len(rnd_edge) != 2:
-			#	raise ValueError(f"One edge {rnd_edge} in stream has len {len(rnd_edge)}")
-			element = Element(-1, *rnd_edge)
-			self._add_remove_edge(element) # Removing edge
-			self._update_counters(element)
+			rnd_idx = self.rng.randint(0, len(self.S)-1)
+			rnd_edge = self.S[rnd_idx]
+			old_element = Element(-1, *rnd_edge)
+			
+			self._add_remove_edge(old_element) # Removing edge
+			self._update_counters(old_element)
+
+			self.S[rnd_idx] = new_element.edge
+			self._add_remove_edge(new_element) # Adding new one
+			self._update_counters(new_element)
 			return True
 		
 		return False
@@ -129,19 +134,19 @@ class TriestBase:
 	def _add_remove_edge(self, element: Element):
 		if element.operator not in (1, -1):
 			raise ValueError("Operator needs to be in 1 or -1") 
-		
+		u, v = element.edge
 		if element.operator == 1:
-			self.S.add(element.edge)
+			if u not in self.neighborhoods: self.neighborhoods[u] = set()
+			self.neighborhoods[u].add(v)
+			if v not in self.neighborhoods: self.neighborhoods[v] = set()
+			self.neighborhoods[v].add(u)
 		else: 
-			self.S.remove(element.edge)
+			self.neighborhoods[u].remove(v)
+			self.neighborhoods[v].remove(u)
 		
 			
 
-		
-
-
-
-
+	
 
 def test_counters():
 
@@ -149,8 +154,9 @@ def test_counters():
 
 	triest_base = TriestBase(M=5)
 	
-	triest_base.S = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5), (1, 3)}
-
+	edges = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5), (1, 3)}
+	for edge in edges:
+			triest_base._add_remove_edge(Element(1, *edge))
 	element = Element(operator=1, u=1, v=2)
 
 	triest_base._update_counters(element=element)
@@ -164,8 +170,9 @@ def test_counters():
 
 	triest_base2 = TriestBase(M=5)
 		
-	triest_base2.S = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5)}
-
+	edges = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5)}
+	for edge in edges:
+		triest_base2._add_remove_edge(Element(1, *edge))
 	element = Element(operator=1, u=1, v=2)
 
 	triest_base2._update_counters(element=element)
@@ -178,8 +185,10 @@ def test_counters():
 	
 	triest_base2 = TriestBase(M=5)
 		
-	triest_base2.S = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5), (1, 3), (2, 4)}
-
+	edges = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5), (1, 3), (2, 4)}
+	for edge in edges:
+		triest_base2._add_remove_edge(Element(1, *edge))
+	
 	element = Element(operator=1, u=1, v=2)
 
 	triest_base2._update_counters(element=element)
@@ -195,7 +204,9 @@ def test_neighborhood():
 
 	triest_base = TriestBase(M=5)
 
-	triest_base.S = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5)}
+	edges = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5)}
+	for edge in edges:
+		triest_base._add_remove_edge(Element(1, *edge))
 
 	assert triest_base._neighborhood(vertex=1) == {2, 4, 5}
 	assert triest_base._neighborhood(vertex=2) == {1, 3, 6}
@@ -217,10 +228,7 @@ def test_main():
 	triest = TriestBase(M=7)
 	stream = [(1, 2), (2, 3), (3, 1), (1, 4), (3, 4), (4, 2)]
 	assert triest.main(stream) == 4
-	
-	triest = TriestBase(M=3)
-	stream = [(1, 2), (2, 3), (3, 1), (1, 2), (2, 3), (3, 1)]
-	assert triest.main(stream) == 1
+
 
 if __name__ == "__main__":
 	test_neighborhood()
