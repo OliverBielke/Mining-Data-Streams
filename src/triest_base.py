@@ -33,7 +33,11 @@ class TriestBase:
 
 
 	def _update_counters(self, element:Element):
-		pass
+
+		u, v = element.edge
+		N_uv = self._neighborhood(u).intersection(v)
+
+		return
 
 
 	def _neighborhood(self, vertex:int) -> set[int]:
