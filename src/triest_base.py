@@ -1,3 +1,5 @@
+import random
+
 class Element:
 
 	def __init__(self, operator:int, u:int, v:int):
@@ -30,6 +32,8 @@ class TriestBase:
 		self.tau = 0
 		"Estimation of the global number of triangles. "
 
+		self.rng = random.Random(42)
+
 
 
 	def _update_counters(self, element:Element):
@@ -58,6 +62,39 @@ class TriestBase:
 				neighborhood.add(edge[0])
 
 		return neighborhood
+
+	def _sample_edge(self) -> bool:
+		"""Takes a new edge and if t <= M then we return true.
+		If t > M we with a M/t probability remove a random existing edge and return True.
+		Else returns False.
+		"""
+		if self.t <= self.M:
+			return True
+		elif self.rng.random() < self.M/self.t:
+			# Remove existing edge
+			rnd_edge = self.rng.sample(self.S)
+			element = Element(-1, *rnd_edge)
+			self._change_graph(element) # Removing edge
+			self._update_counters(element)
+			return True
+		
+		return False
+
+	def _add_remove_edge(self, element: Element):
+		if element.operator not in (1, -1):
+			raise ValueError("Operator needs to be in 1 or -1") 
+		
+		if element.operator == 1:
+			self.S += element.edge
+		else: 
+			self.S -= element.edge
+		
+			
+
+		
+
+
+
 
 
 
