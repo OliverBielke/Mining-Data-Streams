@@ -198,6 +198,24 @@ def test_counters():
 	assert triest_base2.tau_vert[2] == 2
 	assert triest_base2.tau_vert[3] == 1
 	assert triest_base2.tau_vert[4] == 1
+
+	# --- TEST 2 ---
+		
+	triest_base2 = TriestBase(M=5)
+		
+	edges = {(1, 2), (2, 3), (1, 4), (2, 6), (1, 5), (1, 3), (2, 4)}
+	for edge in edges:
+		triest_base2._add_remove_edge(Element(1, *edge))
+	
+	element = Element(operator=-1, u=1, v=2)
+
+	triest_base2._update_counters(element=element)
+
+	assert triest_base2.tau == -2
+	assert triest_base2.tau_vert[1] == -2
+	assert triest_base2.tau_vert[2] == -2
+	assert triest_base2.tau_vert[3] == -1
+	assert triest_base2.tau_vert[4] == -1
 	
 
 def test_neighborhood():
